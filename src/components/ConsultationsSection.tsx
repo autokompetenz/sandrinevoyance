@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { ArrowUpRight } from 'lucide-react';
 import { CONSULTATIONS, PRESTATIONS, ServiceId, ServiceOption } from '../types/voyance';
 
@@ -16,12 +17,16 @@ function OfferingRow({
   isSelected: boolean;
   onSelect: (id: ServiceId) => void;
 }) {
+  const isConsultation = item.category === 'consultation';
+
   return (
     <article
       className={`py-6 px-4 sm:px-6 transition-colors duration-150 ${
         isSelected
-          ? 'bg-neutral-50 dark:bg-neutral-900'
-          : 'hover:bg-neutral-50/70 dark:hover:bg-neutral-900/50'
+          ? 'bg-neutral-100 dark:bg-neutral-800'
+          : isConsultation
+            ? 'bg-white dark:bg-neutral-950 hover:bg-neutral-50 dark:hover:bg-neutral-900/60'
+            : 'bg-neutral-50 dark:bg-neutral-900 hover:bg-neutral-100 dark:hover:bg-neutral-800/70'
       }`}
     >
       <div className="flex flex-col sm:flex-row sm:items-baseline justify-between gap-2 mb-1.5">
@@ -29,7 +34,12 @@ function OfferingRow({
           <span className="text-neutral-500 dark:text-neutral-400 tabular-nums mr-2.5">
             {item.index}.
           </span>
-          {item.title}
+          <Link
+            to={`/prestations/${item.id}`}
+            className="hover:underline underline-offset-4 decoration-neutral-400 dark:decoration-neutral-600"
+          >
+            {item.title}
+          </Link>
         </h4>
         <div className="text-sm text-neutral-950 dark:text-white font-medium tabular-nums whitespace-nowrap shrink-0">
           <span className="text-neutral-500 dark:text-neutral-400 font-normal">
@@ -42,30 +52,34 @@ function OfferingRow({
         </div>
       </div>
 
-      <p className="text-sm text-neutral-600 dark:text-neutral-400 leading-relaxed mb-3">
+      <p className="text-sm text-neutral-700 dark:text-neutral-300 leading-relaxed mb-3">
         {item.summary}
       </p>
-      <div className="space-y-1.5 mb-3.5">
-        <p className="text-xs text-neutral-500 dark:text-neutral-400 leading-relaxed">
-          <span className="font-medium text-neutral-700 dark:text-neutral-300">Pour qui :</span> {item.forWho}
+      <div className="space-y-1.5 mb-4">
+        <p className="text-xs text-neutral-600 dark:text-neutral-400 leading-relaxed">
+          <span className="font-semibold text-neutral-900 dark:text-neutral-200">Pour qui :</span> {item.forWho}
         </p>
-        <p className="text-xs text-neutral-500 dark:text-neutral-400 leading-relaxed">
-          <span className="font-medium text-neutral-700 dark:text-neutral-300">Ce que vous recevez :</span> {item.receive}
+        <p className="text-xs text-neutral-600 dark:text-neutral-400 leading-relaxed">
+          <span className="font-semibold text-neutral-900 dark:text-neutral-200">Ce que vous recevez :</span> {item.receive}
         </p>
       </div>
 
-      <button
-        type="button"
-        onClick={() => onSelect(item.id)}
-        className="inline-flex items-center gap-1.5 text-xs font-medium text-black dark:text-white hover:underline underline-offset-4 transition-colors whitespace-nowrap"
-      >
-        <span>
-          {item.category === 'consultation'
-            ? 'Réserver cette consultation'
-            : 'Choisir cette prestation'}
-        </span>
-        <ArrowUpRight className="w-3.5 h-3.5" />
-      </button>
+      <div className="flex flex-wrap items-center gap-4">
+        <Link
+          to={`/prestations/${item.id}`}
+          className="inline-flex items-center gap-1.5 text-xs font-medium text-black dark:text-white underline underline-offset-4 decoration-neutral-400 dark:decoration-neutral-600 hover:decoration-black dark:hover:decoration-white transition-colors whitespace-nowrap"
+        >
+          <span>Voir le détail</span>
+          <ArrowUpRight className="w-3.5 h-3.5" />
+        </Link>
+        <button
+          type="button"
+          onClick={() => onSelect(item.id)}
+          className="inline-flex items-center gap-1.5 text-xs font-medium text-neutral-600 dark:text-neutral-300 hover:text-black dark:hover:text-white transition-colors whitespace-nowrap"
+        >
+          <span>{isConsultation ? 'Réserver cette consultation' : 'Réserver cette prestation'}</span>
+        </button>
+      </div>
     </article>
   );
 }
@@ -118,15 +132,15 @@ export function ConsultationsSection({
 
           <div className="lg:col-span-7 space-y-12">
             <div>
-              <div className="flex items-baseline justify-between pb-3 border-b border-neutral-950 dark:border-white">
-                <h3 className="text-xs font-medium text-neutral-950 dark:text-white tracking-wide">
+              <div className="flex items-baseline justify-between pb-3 border-b-2 border-neutral-950 dark:border-white">
+                <h3 className="text-sm font-semibold text-neutral-950 dark:text-white tracking-wide uppercase">
                   Consultations
                 </h3>
                 <span className="text-xs text-neutral-500 dark:text-neutral-400 tabular-nums">
                   2 formules · dès 50 €
                 </span>
               </div>
-              <div className="divide-y divide-neutral-200 dark:divide-neutral-800 border-b border-neutral-200 dark:border-neutral-800">
+              <div className="divide-y divide-neutral-200 dark:divide-neutral-800 border border-neutral-200 dark:border-neutral-800 border-t-0">
                 {CONSULTATIONS.map((item) => (
                   <OfferingRow
                     key={item.id}
@@ -139,15 +153,15 @@ export function ConsultationsSection({
             </div>
 
             <div>
-              <div className="flex items-baseline justify-between pb-3 border-b border-neutral-950 dark:border-white">
-                <h3 className="text-xs font-medium text-neutral-950 dark:text-white tracking-wide">
+              <div className="flex items-baseline justify-between px-4 sm:px-6 py-4 bg-black dark:bg-white border border-black dark:border-white">
+                <h3 className="text-sm font-semibold text-white dark:text-black tracking-wide uppercase">
                   Les prestations
                 </h3>
-                <span className="text-xs text-neutral-500 dark:text-neutral-400 tabular-nums">
-                  7 accompagnements · 150 € à 1000 €
+                <span className="text-xs text-neutral-300 dark:text-neutral-600 tabular-nums">
+                  7 prestations · 150 € à 1 000 €
                 </span>
               </div>
-              <div className="divide-y divide-neutral-200 dark:divide-neutral-800 border-b border-neutral-200 dark:border-neutral-800">
+              <div className="divide-y divide-neutral-200 dark:divide-neutral-800 border border-neutral-200 dark:border-neutral-800 border-t-0">
                 {PRESTATIONS.map((item) => (
                   <OfferingRow
                     key={item.id}
