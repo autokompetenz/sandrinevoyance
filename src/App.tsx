@@ -26,7 +26,7 @@ function getInitialTheme(): 'light' | 'dark' {
 function SandrineVoyanceApp() {
   const [theme, setTheme] = useState<'light' | 'dark'>(getInitialTheme);
   const [selectedServiceId, setSelectedServiceId] =
-    useState<ServiceId>('tarot-croise');
+    useState<ServiceId>('consultation-15');
   const [draftMessageSubject, setDraftMessageSubject] = useState('');
 
   useEffect(() => {

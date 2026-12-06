@@ -31,10 +31,13 @@ import {
   AppointmentStatus,
   BookedSlotRecord,
   buildSlotKey,
+  CONSULTATIONS,
   ConsultationFormat,
   FORMAT_LABELS,
   generateId,
   LIMITS,
+  OfferingCategory,
+  PRESTATIONS,
   ServiceId,
   SERVICES,
   TIME_SLOTS,
@@ -272,6 +275,17 @@ export function BookingSection({
 
   const selectedService =
     SERVICES.find((s) => s.id === selectedServiceId) || SERVICES[0];
+
+  const [activeCategory, setActiveCategory] = useState<OfferingCategory>(
+    selectedService.category
+  );
+
+  useEffect(() => {
+    setActiveCategory(selectedService.category);
+  }, [selectedService.category]);
+
+  const visibleServices =
+    activeCategory === 'consultation' ? CONSULTATIONS : PRESTATIONS;
 
   const handleConfirmBooking = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -571,17 +585,52 @@ export function BookingSection({
               <form onSubmit={handleConfirmBooking} className="space-y-8">
                 {/* 1. Service */}
                 <div className="space-y-4">
-                  <div className="flex items-baseline justify-between">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
                     <label className="text-xs font-medium text-neutral-950 dark:text-white">
-                      01. Formule de consultation
+                      01. Choisir une consultation ou prestation
                     </label>
                     <span className="text-xs text-neutral-500 dark:text-neutral-400 tabular-nums">
-                      {selectedService.durationMinutes} min · {selectedService.priceEur} €
+                      {selectedService.durationLabel} · {selectedService.priceEur} €
                     </span>
                   </div>
 
+                  <div className="inline-flex items-center p-1 bg-neutral-100 dark:bg-neutral-950 border border-neutral-200 dark:border-neutral-800">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setActiveCategory('consultation');
+                        if (selectedService.category !== 'consultation') {
+                          onSelectServiceId(CONSULTATIONS[0].id);
+                        }
+                      }}
+                      className={`px-3.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                        activeCategory === 'consultation'
+                          ? 'bg-black text-white dark:bg-white dark:text-black'
+                          : 'text-neutral-600 dark:text-neutral-400 hover:text-black dark:hover:text-white'
+                      }`}
+                    >
+                      Consultations ({CONSULTATIONS.length})
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setActiveCategory('prestation');
+                        if (selectedService.category !== 'prestation') {
+                          onSelectServiceId(PRESTATIONS[0].id);
+                        }
+                      }}
+                      className={`px-3.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                        activeCategory === 'prestation'
+                          ? 'bg-black text-white dark:bg-white dark:text-black'
+                          : 'text-neutral-600 dark:text-neutral-400 hover:text-black dark:hover:text-white'
+                      }`}
+                    >
+                      Les prestations ({PRESTATIONS.length})
+                    </button>
+                  </div>
+
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    {SERVICES.map((srv) => {
+                    {visibleServices.map((srv) => {
                       const active = srv.id === selectedServiceId;
                       return (
                         <button
@@ -603,7 +652,7 @@ export function BookingSection({
                             </span>
                           </div>
                           <p className="text-xs text-neutral-500 dark:text-neutral-400 tabular-nums">
-                            Durée : {srv.durationMinutes} min
+                            {srv.durationLabel}
                           </p>
                         </button>
                       );

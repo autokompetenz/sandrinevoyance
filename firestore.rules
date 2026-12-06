@@ -86,10 +86,20 @@ service cloud.firestore {
         && data.clientName is string && data.clientName.size() >= 1 && data.clientName.size() <= 100
         && isValidEmail(data.clientEmail)
         && data.clientPhone is string && data.clientPhone.size() <= 30
-        && data.serviceId in ['voyance-pure', 'tarot-croise', 'bilan-annuel', 'suivi-ecrit']
+        && data.serviceId in [
+          'consultation-15',
+          'consultation-30',
+          'retour-affection',
+          'abondance-financiere',
+          'clientele-commerce',
+          'promotion-service',
+          'deblocage',
+          'contact-defunt',
+          'prise-en-charge-mois'
+        ]
         && data.serviceTitle is string && data.serviceTitle.size() >= 1 && data.serviceTitle.size() <= 120
         && data.durationMinutes is int && data.durationMinutes >= 15 && data.durationMinutes <= 120
-        && data.priceEur is int && data.priceEur >= 10 && data.priceEur <= 500
+        && data.priceEur is int && data.priceEur >= 10 && data.priceEur <= 2000
         && data.format in ['visioconference', 'telephone', 'cabinet']
         && data.date is string && data.date.size() == 10 && data.date.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
         && data.time is string && data.time.size() == 5 && data.time.matches('^[0-9]{2}:[0-9]{2}$')

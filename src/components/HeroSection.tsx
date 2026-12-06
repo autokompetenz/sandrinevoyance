@@ -10,7 +10,7 @@ interface HeroSectionProps {
 
 const STUDIO_FACTS = [
   { value: '15 ans', label: 'De pratique intuitive à Paris' },
-  { value: '30 à 60 min', label: 'Durée dédiée sans interruption' },
+  { value: '15 à 30 min', label: 'Consultations ciblées dès 50 €' },
   { value: '100 %', label: 'Échanges privés et confidentiels' },
   { value: 'En ligne & Cabinet', label: 'Visioconférence, téléphone ou Paris 6e' },
 ];

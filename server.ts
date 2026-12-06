@@ -192,7 +192,11 @@ async function startServer() {
       !TIME_REGEX.test(time) ||
       !format ||
       !Number.isFinite(durationMinutes) ||
-      !Number.isFinite(priceEur)
+      durationMinutes < 10 ||
+      durationMinutes > 180 ||
+      !Number.isFinite(priceEur) ||
+      priceEur < 10 ||
+      priceEur > 5000
     ) {
       return res.status(400).json({
         error: 'Champs de confirmation de rendez-vous incomplets ou invalides.',

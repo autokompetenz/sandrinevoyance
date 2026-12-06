@@ -10,10 +10,17 @@ export const LIMITS = {
 } as const;
 
 export type ServiceId =
-  | 'voyance-pure'
-  | 'tarot-croise'
-  | 'bilan-annuel'
-  | 'suivi-ecrit';
+  | 'consultation-15'
+  | 'consultation-30'
+  | 'retour-affection'
+  | 'abondance-financiere'
+  | 'clientele-commerce'
+  | 'promotion-service'
+  | 'deblocage'
+  | 'contact-defunt'
+  | 'prise-en-charge-mois';
+
+export type OfferingCategory = 'consultation' | 'prestation';
 
 export type ConsultationFormat = 'visioconference' | 'telephone' | 'cabinet';
 
@@ -21,56 +28,112 @@ export type AppointmentStatus = 'confirmed' | 'completed' | 'cancelled';
 
 export interface ServiceOption {
   id: ServiceId;
+  category: OfferingCategory;
   index: string;
   title: string;
+  durationLabel: string;
   durationMinutes: number;
   priceEur: number;
   summary: string;
-  details: string;
 }
 
-export const SERVICES: ServiceOption[] = [
+export const CONSULTATIONS: ServiceOption[] = [
   {
-    id: 'voyance-pure',
+    id: 'consultation-15',
+    category: 'consultation',
     index: '01',
-    title: 'Voyance Pure & Éclairage Direct',
-    durationMinutes: 30,
-    priceEur: 55,
-    summary: 'Réponse claire et sans détour sur une situation précise.',
-    details:
-      'Idéal pour lever un doute affectif, professionnel ou décisionnel grâce à une lecture intuitive immédiate.',
+    title: 'Consultation 00 à 15 min',
+    durationLabel: '00 à 15 min',
+    durationMinutes: 15,
+    priceEur: 50,
+    summary: 'Réponse directe et ciblée sur une question précise.',
   },
   {
-    id: 'tarot-croise',
+    id: 'consultation-30',
+    category: 'consultation',
     index: '02',
-    title: 'Tarot de Marseille & Croisée',
-    durationMinutes: 45,
-    priceEur: 75,
-    summary: 'Exploration structurée des dynamiques à l’œuvre sur 6 mois.',
-    details:
-      'Un tirage approfondi croisant votre présent, les forces en présence et les leviers d’évolution concrets.',
-  },
-  {
-    id: 'bilan-annuel',
-    index: '03',
-    title: 'Bilan Annuel & Orientation',
-    durationMinutes: 60,
-    priceEur: 95,
-    summary: 'Panorama complet sur 12 mois, tous domaines confondus.',
-    details:
-      'Séance longue dédiée aux grandes transitions de vie, projets entrepreneuriaux, familiaux ou déménagements.',
-  },
-  {
-    id: 'suivi-ecrit',
-    index: '04',
-    title: 'Suivi Écrit Confidentiel',
+    title: 'Consultation 15 à 30 min',
+    durationLabel: '15 à 30 min',
     durationMinutes: 30,
-    priceEur: 35,
-    summary: 'Compte-rendu détaillé transmis dans votre messagerie sécurisée.',
-    details:
-      'Formule asynchrone pour recevoir une analyse écrite approfondie et posée à relire à votre rythme.',
+    priceEur: 100,
+    summary: 'Lecture approfondie d’une situation affective, professionnelle ou familiale.',
   },
 ];
+
+export const PRESTATIONS: ServiceOption[] = [
+  {
+    id: 'retour-affection',
+    category: 'prestation',
+    index: '01',
+    title: 'Retour d’affection',
+    durationLabel: 'Travail ciblé & suivi',
+    durationMinutes: 45,
+    priceEur: 200,
+    summary: 'Accompagnement dédié à l’apaisement des liens et au rapprochement affectif.',
+  },
+  {
+    id: 'abondance-financiere',
+    category: 'prestation',
+    index: '02',
+    title: 'Abondance financière',
+    durationLabel: 'Travail ciblé & suivi',
+    durationMinutes: 45,
+    priceEur: 350,
+    summary: 'Harmonisation des énergies liées à la stabilité matérielle et aux projets.',
+  },
+  {
+    id: 'clientele-commerce',
+    category: 'prestation',
+    index: '03',
+    title: 'Clientèle commerce',
+    durationLabel: 'Travail dédié activité',
+    durationMinutes: 45,
+    priceEur: 250,
+    summary: 'Soutien énergétique pour dynamiser l’attractivité et la fluidité d’un commerce.',
+  },
+  {
+    id: 'promotion-service',
+    category: 'prestation',
+    index: '04',
+    title: 'Promotion au service',
+    durationLabel: 'Travail ciblé carrière',
+    durationMinutes: 60,
+    priceEur: 500,
+    summary: 'Accompagnement professionnel orienté vers l’évolution de poste et la reconnaissance.',
+  },
+  {
+    id: 'deblocage',
+    category: 'prestation',
+    index: '05',
+    title: 'Déblocage',
+    durationLabel: 'Séance complète',
+    durationMinutes: 45,
+    priceEur: 150,
+    summary: 'Levée des freins et éclaircissement face à une situation qui stagne.',
+  },
+  {
+    id: 'contact-defunt',
+    category: 'prestation',
+    index: '06',
+    title: 'Contact défunt',
+    durationLabel: 'Séance dédiée',
+    durationMinutes: 45,
+    priceEur: 280,
+    summary: 'Temps de recueillement et de transmission médiumnique dans le respect et la douceur.',
+  },
+  {
+    id: 'prise-en-charge-mois',
+    category: 'prestation',
+    index: '07',
+    title: 'Prise en charge spirituelle (1 mois)',
+    durationLabel: 'Accompagnement 1 mois',
+    durationMinutes: 60,
+    priceEur: 1000,
+    summary: 'Suivi spirituel complet, protection et échanges réguliers tout au long du mois.',
+  },
+];
+
+export const SERVICES: ServiceOption[] = [...CONSULTATIONS, ...PRESTATIONS];
 
 export const FORMAT_LABELS: Record<
   ConsultationFormat,

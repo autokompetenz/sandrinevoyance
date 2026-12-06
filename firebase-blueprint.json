@@ -96,7 +96,17 @@
         },
         "serviceId": {
           "type": "string",
-          "enum": ["voyance-pure", "tarot-croise", "bilan-annuel", "suivi-ecrit"]
+          "enum": [
+            "consultation-15",
+            "consultation-30",
+            "retour-affection",
+            "abondance-financiere",
+            "clientele-commerce",
+            "promotion-service",
+            "deblocage",
+            "contact-defunt",
+            "prise-en-charge-mois"
+          ]
         },
         "serviceTitle": {
           "type": "string",
