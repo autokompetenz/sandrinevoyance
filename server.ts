@@ -215,13 +215,13 @@ async function startServer() {
     });
 
     const fromAddress =
-      process.env.SMTP_FROM || 'Sandrine Voyance <contact@sandrinevoyance.com>';
+      process.env.SMTP_FROM || 'Sandrine Voyance <contact@sandrinespirituelle.com>';
     const smtpHost = process.env.SMTP_HOST || 'smtp.hostinger.com';
     const smtpPort = Number(process.env.SMTP_PORT || '465');
-    const smtpUser = process.env.SMTP_USER || 'contact@sandrinevoyance.com';
+    const smtpUser = process.env.SMTP_USER || 'contact@sandrinespirituelle.com';
     const smtpPass = process.env.SMTP_PASS || '';
     const notifyTo =
-      (process.env.SMTP_NOTIFY_TO ?? 'contact@sandrinevoyance.com').trim();
+      (process.env.SMTP_NOTIFY_TO ?? 'contact@sandrinespirituelle.com').trim();
 
     try {
       if (process.env.RESEND_API_KEY) {
@@ -234,7 +234,7 @@ async function startServer() {
           body: JSON.stringify({
             from: fromAddress,
             to: [clientEmail],
-            reply_to: 'contact@sandrinevoyance.com',
+            reply_to: 'contact@sandrinespirituelle.com',
             ...(notifyTo && EMAIL_REGEX.test(notifyTo) ? { bcc: [notifyTo] } : {}),
             subject: emailContent.subject,
             text: emailContent.text,
@@ -268,7 +268,7 @@ async function startServer() {
         await transporter.sendMail({
           from: fromAddress,
           to: clientEmail,
-          replyTo: 'contact@sandrinevoyance.com',
+          replyTo: 'contact@sandrinespirituelle.com',
           subject: emailContent.subject,
           text: emailContent.text,
           html: emailContent.html,
@@ -349,13 +349,13 @@ async function startServer() {
       </div>`;
 
     const fromAddress =
-      process.env.SMTP_FROM || 'Sandrine Voyance <contact@sandrinevoyance.com>';
+      process.env.SMTP_FROM || 'Sandrine Voyance <contact@sandrinespirituelle.com>';
     const smtpHost = process.env.SMTP_HOST || 'smtp.hostinger.com';
     const smtpPort = Number(process.env.SMTP_PORT || '465');
-    const smtpUser = process.env.SMTP_USER || 'contact@sandrinevoyance.com';
+    const smtpUser = process.env.SMTP_USER || 'contact@sandrinespirituelle.com';
     const smtpPass = process.env.SMTP_PASS || '';
     const notifyTo =
-      (process.env.SMTP_NOTIFY_TO ?? 'contact@sandrinevoyance.com').trim();
+      (process.env.SMTP_NOTIFY_TO ?? 'contact@sandrinespirituelle.com').trim();
 
     try {
       if (process.env.RESEND_API_KEY) {
@@ -367,8 +367,8 @@ async function startServer() {
           },
           body: JSON.stringify({
             from: fromAddress,
-            to: [notifyTo || 'contact@sandrinevoyance.com'],
-            reply_to: isEmailContact ? contact : 'contact@sandrinevoyance.com',
+            to: [notifyTo || 'contact@sandrinespirituelle.com'],
+            reply_to: isEmailContact ? contact : 'contact@sandrinespirituelle.com',
             subject,
             text,
             html,
@@ -392,8 +392,8 @@ async function startServer() {
 
         await transporter.sendMail({
           from: fromAddress,
-          to: notifyTo || 'contact@sandrinevoyance.com',
-          replyTo: isEmailContact ? contact : 'contact@sandrinevoyance.com',
+          to: notifyTo || 'contact@sandrinespirituelle.com',
+          replyTo: isEmailContact ? contact : 'contact@sandrinespirituelle.com',
           subject,
           text,
           html,

@@ -1,9 +1,8 @@
 import React, { useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
   Calendar,
-  Check,
   Clock,
-  Download,
   Mail,
   MessageCircle,
 } from 'lucide-react';
@@ -28,18 +27,6 @@ interface BookingSectionProps {
 const WHATSAPP_NUMBER = '33788223077';
 const WHATSAPP_URL = `https://wa.me/${WHATSAPP_NUMBER}`;
 
-function buildWhatsAppBookingUrl(receipt: ConfirmedReceipt): string {
-  const message = [
-    'Bonjour Sandrine, je confirme ma demande de rendez-vous.',
-    '',
-    `Nom : ${receipt.clientName}`,
-    `Prestation : ${receipt.serviceTitle} (${receipt.durationMinutes} min · ${receipt.priceEur} €)`,
-    `Date : ${formatFrenchDate(receipt.date)} à ${receipt.time}`,
-    `Modalité : ${FORMAT_LABELS[receipt.format].label}`,
-    `Référence : ${receipt.id}`,
-  ].join('\n');
-  return `${WHATSAPP_URL}?text=${encodeURIComponent(message)}`;
-}
 
 const EMAIL_PATTERN = /^[a-zA-Z0-9._%+\-]+@[a-zA-Z0-9.\-]+\.[a-zA-Z]{2,}$/;
 const MIN_BOOKING_DATE = '2026-12-01';
@@ -73,66 +60,13 @@ function isSlotInPast(isoDate: string, timeStr: string): boolean {
   return slotDate.getTime() <= now.getTime() + 15 * 60 * 1000;
 }
 
-function downloadIcsFile(appt: {
-  id: string;
-  serviceTitle: string;
-  durationMinutes: number;
-  format: ConsultationFormat;
-  date: string;
-  time: string;
-}) {
-  const [y, m, d] = appt.date.split('-').map(Number);
-  const [hh, mm] = appt.time.split(':').map(Number);
-  const start = new Date(y, m - 1, d, hh, mm, 0);
-  const end = new Date(start.getTime() + appt.durationMinutes * 60 * 1000);
 
-  const toIcsStamp = (dt: Date) => {
-    const pad = (n: number) => String(n).padStart(2, '0');
-    return `${dt.getFullYear()}${pad(dt.getMonth() + 1)}${pad(dt.getDate())}T${pad(dt.getHours())}${pad(dt.getMinutes())}00`;
-  };
-
-  const ics = [
-    'BEGIN:VCALENDAR',
-    'VERSION:2.0',
-    'PRODID:-//Sandrine Voyance//sandrinevoyance.com//FR',
-    'BEGIN:VEVENT',
-    `UID:${appt.id}@sandrinevoyance.com`,
-    `DTSTART:${toIcsStamp(start)}`,
-    `DTEND:${toIcsStamp(end)}`,
-    `SUMMARY:${appt.serviceTitle} — Sandrine Voyance`,
-    `DESCRIPTION:Consultation (${FORMAT_LABELS[appt.format].label}) sur sandrinevoyance.com`,
-    'END:VEVENT',
-    'END:VCALENDAR',
-  ].join('\r\n');
-
-  const blob = new Blob([ics], { type: 'text/calendar;charset=utf-8' });
-  const url = URL.createObjectURL(blob);
-  const anchor = document.createElement('a');
-  anchor.href = url;
-  anchor.download = `rendez-vous-sandrine-${appt.date}.ics`;
-  document.body.appendChild(anchor);
-  anchor.click();
-  document.body.removeChild(anchor);
-  URL.revokeObjectURL(url);
-}
-
-interface ConfirmedReceipt {
-  id: string;
-  clientName: string;
-  clientEmail: string;
-  serviceTitle: string;
-  durationMinutes: number;
-  priceEur: number;
-  format: ConsultationFormat;
-  date: string;
-  time: string;
-  emailSent: boolean;
-}
 
 export function BookingSection({
   selectedServiceId,
   onSelectServiceId,
 }: BookingSectionProps) {
+  const navigate = useNavigate();
   const [selectedDate, setSelectedDate] = useState<string>(getDefaultBookingDate());
   const [selectedTime, setSelectedTime] = useState<string | null>(null);
   const [customTime, setCustomTime] = useState('');
@@ -145,7 +79,6 @@ export function BookingSection({
 
   const [submitting, setSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [confirmedReceipt, setConfirmedReceipt] = useState<ConfirmedReceipt | null>(null);
 
   const selectedService =
     SERVICES.find((s) => s.id === selectedServiceId) || SERVICES[0];
@@ -231,7 +164,7 @@ export function BookingSection({
         console.error('Envoi e-mail de confirmation différé:', emailErr);
       }
 
-      setConfirmedReceipt({
+      const receipt = {
         id: appointmentId,
         clientName: safeName,
         clientEmail: safeEmail,
@@ -242,11 +175,12 @@ export function BookingSection({
         date: selectedDate,
         time: effectiveTime,
         emailSent,
-      });
+      };
 
       setSelectedTime(null);
       setCustomTime('');
       setNotes('');
+      navigate(`/confirmation/${appointmentId}`, { state: { receipt } });
     } catch {
       setErrorMessage('Erreur lors de l’enregistrement du rendez-vous. Veuillez réessayer.');
     } finally {
@@ -283,89 +217,6 @@ export function BookingSection({
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-start">
           <div className="lg:col-span-7 bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 p-6 sm:p-8">
-            {confirmedReceipt ? (
-              <div className="space-y-6">
-                <div className="flex items-start gap-3 pb-6 border-b border-neutral-200 dark:border-neutral-800">
-                  <div className="w-9 h-9 bg-black text-white dark:bg-white dark:text-black flex items-center justify-center shrink-0">
-                    <Check className="w-5 h-5" />
-                  </div>
-                  <div>
-                    <p className="text-xs font-medium text-neutral-500 dark:text-neutral-400 mb-1">
-                      Demande de rendez-vous enregistrée
-                    </p>
-                    <h3 className="font-display text-3xl text-neutral-950 dark:text-white">
-                      Merci {confirmedReceipt.clientName}, votre créneau est réservé.
-                    </h3>
-                  </div>
-                </div>
-
-                <div className="divide-y divide-neutral-200 dark:divide-neutral-800 border-b border-neutral-200 dark:border-neutral-800 text-sm">
-                  <div className="py-3 flex justify-between gap-4">
-                    <span className="text-neutral-500 dark:text-neutral-400">Consultation</span>
-                    <span className="font-medium text-neutral-950 dark:text-white text-right">
-                      {confirmedReceipt.serviceTitle} ({confirmedReceipt.durationMinutes} min · {confirmedReceipt.priceEur} €)
-                    </span>
-                  </div>
-                  <div className="py-3 flex justify-between gap-4">
-                    <span className="text-neutral-500 dark:text-neutral-400">Date &amp; heure</span>
-                    <span className="font-medium text-neutral-950 dark:text-white tabular-nums text-right capitalize">
-                      {formatFrenchDate(confirmedReceipt.date)} à {confirmedReceipt.time}
-                    </span>
-                  </div>
-                  <div className="py-3 flex justify-between gap-4">
-                    <span className="text-neutral-500 dark:text-neutral-400">Modalité</span>
-                    <span className="text-neutral-950 dark:text-white text-right">
-                      {FORMAT_LABELS[confirmedReceipt.format].label}
-                    </span>
-                  </div>
-                  <div className="py-3 flex justify-between gap-4">
-                    <span className="text-neutral-500 dark:text-neutral-400">E-mail</span>
-                    <span className="text-neutral-950 dark:text-white text-right">
-                      {confirmedReceipt.clientEmail}
-                    </span>
-                  </div>
-                </div>
-
-                <div className="p-4 bg-neutral-50 dark:bg-neutral-950 border border-neutral-200 dark:border-neutral-800 text-xs text-neutral-600 dark:text-neutral-300 leading-relaxed">
-                  {confirmedReceipt.emailSent ? (
-                    <p className="text-neutral-950 dark:text-white">
-                      Un e-mail récapitulatif vient d’être envoyé à <strong>{confirmedReceipt.clientEmail}</strong>.
-                    </p>
-                  ) : (
-                    <p>
-                      Votre demande est enregistrée. Pour confirmer rapidement ou assurer votre suivi client, contactez Sandrine sur WhatsApp.
-                    </p>
-                  )}
-                </div>
-
-                <div className="flex flex-wrap items-center gap-4 pt-2">
-                  <a
-                    href={buildWhatsAppBookingUrl(confirmedReceipt)}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-2 px-5 py-2.5 text-xs font-medium bg-black text-white dark:bg-white dark:text-black hover:bg-neutral-800 dark:hover:bg-neutral-200 transition-colors whitespace-nowrap"
-                  >
-                    <MessageCircle className="w-3.5 h-3.5" />
-                    <span>Confirmer sur WhatsApp</span>
-                  </a>
-                  <button
-                    type="button"
-                    onClick={() => downloadIcsFile(confirmedReceipt)}
-                    className="inline-flex items-center gap-2 px-5 py-2.5 text-xs font-medium border border-neutral-300 dark:border-neutral-700 text-neutral-950 dark:text-white hover:border-black dark:hover:border-white transition-colors whitespace-nowrap"
-                  >
-                    <Download className="w-3.5 h-3.5" />
-                    <span>Ajouter à mon agenda (.ics)</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setConfirmedReceipt(null)}
-                    className="px-5 py-2.5 text-xs font-medium border border-neutral-300 dark:border-neutral-700 text-neutral-950 dark:text-white hover:border-black dark:hover:border-white transition-colors whitespace-nowrap"
-                  >
-                    Prendre un autre rendez-vous
-                  </button>
-                </div>
-              </div>
-            ) : (
               <form onSubmit={handleConfirmBooking} className="space-y-8">
                 <div className="space-y-4">
                   <div className="flex flex-wrap items-center justify-between gap-3">
@@ -656,7 +507,6 @@ export function BookingSection({
                   </button>
                 </div>
               </form>
-            )}
           </div>
 
           <div className="lg:col-span-5 space-y-6">

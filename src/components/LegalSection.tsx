@@ -13,7 +13,7 @@ const LEGAL_BLOCKS: LegalBlock[] = [
     title: 'Mentions légales',
     paragraphs: [
       'Éditeur du site : Sandrine Voyance (sandrinevoyance.com).',
-      'Contact : contact@sandrinevoyance.com · WhatsApp : +33 7 88 22 30 77.',
+      'Contact : contact@sandrinespirituelle.com · WhatsApp : +33 7 88 22 30 77.',
       'Statut / SIRET / adresse professionnelle : [À compléter].',
       'Directrice de la publication : [À compléter].',
       'Hébergeur : [À compléter : nom, adresse, téléphone].',
@@ -29,7 +29,7 @@ const LEGAL_BLOCKS: LegalBlock[] = [
       'Destinataires : Sandrine Voyance. Les données ne sont ni vendues ni cédées à des tiers.',
       'Messagerie : les échanges de suivi client se font par WhatsApp ou e-mail selon le choix du client. Ces services peuvent traiter des données selon leurs propres politiques.',
       'Conservation : les données sont conservées le temps nécessaire au traitement de la demande et au suivi, puis supprimées ou archivées de manière limitée si nécessaire.',
-      'Vos droits : vous pouvez demander l’accès, la rectification ou la suppression de vos données en écrivant à contact@sandrinevoyance.com.',
+      'Vos droits : vous pouvez demander l’accès, la rectification ou la suppression de vos données en écrivant à contact@sandrinespirituelle.com.',
     ],
   },
   {

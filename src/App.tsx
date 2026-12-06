@@ -6,6 +6,7 @@ import { Footer } from './components/Footer';
 import { WhatsAppFloatingButton } from './components/WhatsAppFloatingButton';
 import { HomePage } from './pages/HomePage';
 import { ServiceDetailPage } from './pages/ServiceDetailPage';
+import { ConfirmationPage } from './pages/ConfirmationPage';
 
 function getInitialTheme(): 'light' | 'dark' {
   if (typeof window === 'undefined') return 'light';
@@ -55,6 +56,8 @@ export default function App() {
           <Route element={<Layout />}>
             <Route path="/" element={<HomePage />} />
             <Route path="/prestations/:serviceId" element={<ServiceDetailPage />} />
+            <Route path="/confirmation/:appointmentId" element={<ConfirmationPage />} />
+            <Route path="/confirmation" element={<ConfirmationPage />} />
           </Route>
         </Routes>
       </BrowserRouter>

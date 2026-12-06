@@ -13,7 +13,7 @@ export function Footer({ theme, onThemeChange }: FooterProps) {
               Sandrine Voyance
             </p>
             <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-1">
-              sandrinevoyance.com · contact@sandrinevoyance.com · WhatsApp &amp; E-mail
+              sandrinevoyance.com · contact@sandrinespirituelle.com · WhatsApp &amp; E-mail
             </p>
           </div>
 

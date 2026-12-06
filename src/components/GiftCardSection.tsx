@@ -40,7 +40,7 @@ export function GiftCardSection() {
               <ArrowRight className="w-4 h-4" />
             </a>
             <a
-              href="mailto:contact@sandrinevoyance.com?subject=Demande%20de%20bon%20cadeau%20-%20Sandrine%20Voyance"
+              href="mailto:contact@sandrinespirituelle.com?subject=Demande%20de%20bon%20cadeau%20-%20Sandrine%20Voyance"
               className="inline-flex items-center justify-center gap-2 px-6 py-3 text-sm font-medium border border-neutral-300 dark:border-neutral-700 text-neutral-950 dark:text-white hover:border-black dark:hover:border-white transition-colors whitespace-nowrap"
             >
               <span>Demander par e-mail</span>
