@@ -1,0 +1,6 @@
+{
+  "name": "Sandrine Voyance",
+  "description": "Consultations de voyance intuitive, prise de rendez-vous en ligne et messagerie sécurisée sur sandrinevoyance.com.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
