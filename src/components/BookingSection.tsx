@@ -1,36 +1,13 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import {
-  collection,
-  doc,
-  limit,
-  onSnapshot,
-  orderBy,
-  query,
-  serverTimestamp,
-  where,
-  writeBatch,
-} from 'firebase/firestore';
+import React, { useEffect, useState } from 'react';
 import {
   Calendar,
   Check,
   Clock,
   Download,
-  Lock,
   Mail,
-  MessageSquare,
-  X,
+  MessageCircle,
 } from 'lucide-react';
-import { useAuth } from '../contexts/AuthContext';
 import {
-  db,
-  handleFirestoreError,
-  OperationType,
-} from '../lib/firebase';
-import {
-  AppointmentRecord,
-  AppointmentStatus,
-  BookedSlotRecord,
-  buildSlotKey,
   CONSULTATIONS,
   ConsultationFormat,
   FORMAT_LABELS,
@@ -46,31 +23,34 @@ import {
 interface BookingSectionProps {
   selectedServiceId: ServiceId;
   onSelectServiceId: (id: ServiceId) => void;
-  onOpenMessagingWithSubject: (subject: string) => void;
+}
+
+const WHATSAPP_NUMBER = '33788223077';
+const WHATSAPP_URL = `https://wa.me/${WHATSAPP_NUMBER}`;
+
+function buildWhatsAppBookingUrl(receipt: ConfirmedReceipt): string {
+  const message = [
+    'Bonjour Sandrine, je confirme ma demande de rendez-vous.',
+    '',
+    `Nom : ${receipt.clientName}`,
+    `Prestation : ${receipt.serviceTitle} (${receipt.durationMinutes} min · ${receipt.priceEur} €)`,
+    `Date : ${formatFrenchDate(receipt.date)} à ${receipt.time}`,
+    `Modalité : ${FORMAT_LABELS[receipt.format].label}`,
+    `Référence : ${receipt.id}`,
+  ].join('\n');
+  return `${WHATSAPP_URL}?text=${encodeURIComponent(message)}`;
 }
 
 const EMAIL_PATTERN = /^[a-zA-Z0-9._%+\-]+@[a-zA-Z0-9.\-]+\.[a-zA-Z]{2,}$/;
+const MIN_BOOKING_DATE = '2026-12-01';
 
-function getUpcomingDays(count: number) {
-  const days: { iso: string; weekday: string; dayNum: string; month: string }[] = [];
-  const base = new Date();
-  const weekdayFmt = new Intl.DateTimeFormat('fr-FR', { weekday: 'short' });
-  const monthFmt = new Intl.DateTimeFormat('fr-FR', { month: 'short' });
-
-  for (let i = 0; i < count; i += 1) {
-    const d = new Date(base);
-    d.setDate(base.getDate() + i);
-    const yyyy = d.getFullYear();
-    const mm = String(d.getMonth() + 1).padStart(2, '0');
-    const dd = String(d.getDate()).padStart(2, '0');
-    days.push({
-      iso: `${yyyy}-${mm}-${dd}`,
-      weekday: weekdayFmt.format(d).replace('.', ''),
-      dayNum: dd,
-      month: monthFmt.format(d).replace('.', ''),
-    });
-  }
-  return days;
+function getDefaultBookingDate(): string {
+  const today = new Date();
+  const yyyy = today.getFullYear();
+  const mm = String(today.getMonth() + 1).padStart(2, '0');
+  const dd = String(today.getDate()).padStart(2, '0');
+  const todayIso = `${yyyy}-${mm}-${dd}`;
+  return todayIso < MIN_BOOKING_DATE ? MIN_BOOKING_DATE : todayIso;
 }
 
 function formatFrenchDate(isoDate: string): string {
@@ -136,24 +116,6 @@ function downloadIcsFile(appt: {
   URL.revokeObjectURL(url);
 }
 
-const STATUS_META: Record<
-  AppointmentStatus,
-  { label: string; style: string }
-> = {
-  confirmed: {
-    label: 'Confirmé',
-    style: 'text-black dark:text-white',
-  },
-  completed: {
-    label: 'Terminé',
-    style: 'text-neutral-500 dark:text-neutral-400',
-  },
-  cancelled: {
-    label: 'Annulé',
-    style: 'text-red-700 dark:text-red-400',
-  },
-};
-
 interface ConfirmedReceipt {
   id: string;
   clientName: string;
@@ -170,108 +132,20 @@ interface ConfirmedReceipt {
 export function BookingSection({
   selectedServiceId,
   onSelectServiceId,
-  onOpenMessagingWithSubject,
 }: BookingSectionProps) {
-  const { user, authReady, isAdmin, signingIn, authError, signInWithGoogle, signOut } =
-    useAuth();
-
-  const days = useMemo(() => getUpcomingDays(12), []);
-  const [selectedDate, setSelectedDate] = useState<string>(days[0].iso);
+  const [selectedDate, setSelectedDate] = useState<string>(getDefaultBookingDate());
   const [selectedTime, setSelectedTime] = useState<string | null>(null);
+  const [customTime, setCustomTime] = useState('');
   const [selectedFormat, setSelectedFormat] =
-    useState<ConsultationFormat>('visioconference');
+    useState<ConsultationFormat>('whatsapp');
   const [clientName, setClientName] = useState('');
   const [clientEmail, setClientEmail] = useState('');
   const [clientPhone, setClientPhone] = useState('');
   const [notes, setNotes] = useState('');
 
-  const [bookedSlots, setBookedSlots] = useState<Record<string, BookedSlotRecord>>({});
-  const [slotsLoading, setSlotsLoading] = useState(true);
-
-  const [appointments, setAppointments] = useState<AppointmentRecord[]>([]);
-  const [apptsLoading, setApptsLoading] = useState(false);
-
   const [submitting, setSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [confirmedReceipt, setConfirmedReceipt] = useState<ConfirmedReceipt | null>(null);
-  const [updatingId, setUpdatingId] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (user?.displayName && !clientName) {
-      setClientName(user.displayName.slice(0, LIMITS.DISPLAY_NAME_MAX));
-    }
-    if (user?.email && !clientEmail) {
-      setClientEmail(user.email.slice(0, 150));
-    }
-  }, [user, clientName, clientEmail]);
-
-  useEffect(() => {
-    setSlotsLoading(true);
-    const path = 'bookedSlots';
-    const slotsQuery = query(
-      collection(db, path),
-      where('date', '==', selectedDate),
-      limit(20)
-    );
-
-    const unsubscribe = onSnapshot(
-      slotsQuery,
-      (snapshot) => {
-        const nextMap: Record<string, BookedSlotRecord> = {};
-        snapshot.forEach((docSnap) => {
-          const data = docSnap.data() as BookedSlotRecord;
-          nextMap[docSnap.id] = data;
-        });
-        setBookedSlots(nextMap);
-        setSlotsLoading(false);
-      },
-      (error) => {
-        setSlotsLoading(false);
-        handleFirestoreError(error, OperationType.LIST, path);
-      }
-    );
-
-    return unsubscribe;
-  }, [selectedDate]);
-
-  useEffect(() => {
-    if (!authReady || !user) {
-      setAppointments([]);
-      return;
-    }
-    setApptsLoading(true);
-    const path = 'appointments';
-    const apptsQuery = isAdmin
-      ? query(collection(db, path), orderBy('date', 'asc'), limit(50))
-      : query(
-          collection(db, path),
-          where('clientId', '==', user.uid),
-          limit(50)
-        );
-
-    const unsubscribe = onSnapshot(
-      apptsQuery,
-      (snapshot) => {
-        const list: AppointmentRecord[] = [];
-        snapshot.forEach((docSnap) => {
-          list.push(docSnap.data() as AppointmentRecord);
-        });
-        list.sort((a, b) => {
-          const cmpDate = a.date.localeCompare(b.date);
-          if (cmpDate !== 0) return cmpDate;
-          return a.time.localeCompare(b.time);
-        });
-        setAppointments(list);
-        setApptsLoading(false);
-      },
-      (error) => {
-        setApptsLoading(false);
-        handleFirestoreError(error, OperationType.LIST, path);
-      }
-    );
-
-    return unsubscribe;
-  }, [authReady, user, isAdmin]);
 
   const selectedService =
     SERVICES.find((s) => s.id === selectedServiceId) || SERVICES[0];
@@ -291,15 +165,20 @@ export function BookingSection({
     e.preventDefault();
     setErrorMessage(null);
 
-    if (!selectedTime) {
-      setErrorMessage('Veuillez sélectionner un créneau horaire disponible.');
+    if (!selectedDate || selectedDate < MIN_BOOKING_DATE) {
+      setErrorMessage('Veuillez choisir une date à partir du mois de décembre.');
       return;
     }
 
-    const slotKey = buildSlotKey(selectedDate, selectedTime);
-    if (bookedSlots[slotKey] || isSlotInPast(selectedDate, selectedTime)) {
+    const effectiveTime = customTime || selectedTime;
+    if (!effectiveTime) {
+      setErrorMessage('Veuillez sélectionner un horaire ou indiquer une préférence horaire.');
+      return;
+    }
+
+    if (isSlotInPast(selectedDate, effectiveTime)) {
       setErrorMessage(
-        'Ce créneau vient d’être réservé ou est dépassé. Merci d’en choisir un autre.'
+        'Ce créneau est dépassé. Merci d’en choisir un autre.'
       );
       return;
     }
@@ -322,43 +201,9 @@ export function BookingSection({
     }
 
     const appointmentId = generateId('appt');
-    const clientId = user && user.emailVerified ? user.uid : 'guest';
 
     setSubmitting(true);
     try {
-      const batch = writeBatch(db);
-      const apptRef = doc(db, 'appointments', appointmentId);
-      const slotRef = doc(db, 'bookedSlots', slotKey);
-
-      batch.set(apptRef, {
-        id: appointmentId,
-        clientId,
-        clientName: safeName,
-        clientEmail: safeEmail,
-        clientPhone: safePhone,
-        serviceId: selectedService.id,
-        serviceTitle: selectedService.title.slice(0, 120),
-        durationMinutes: selectedService.durationMinutes,
-        priceEur: selectedService.priceEur,
-        format: selectedFormat,
-        date: selectedDate,
-        time: selectedTime,
-        slotKey,
-        notes: safeNotes,
-        status: 'confirmed',
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
-
-      batch.set(slotRef, {
-        date: selectedDate,
-        time: selectedTime,
-        appointmentId,
-        createdAt: serverTimestamp(),
-      });
-
-      await batch.commit();
-
       let emailSent = false;
       try {
         const res = await fetch('/api/send-booking-confirmation', {
@@ -374,7 +219,7 @@ export function BookingSection({
             priceEur: selectedService.priceEur,
             format: selectedFormat,
             date: selectedDate,
-            time: selectedTime,
+            time: effectiveTime,
             notes: safeNotes,
           }),
         });
@@ -395,48 +240,17 @@ export function BookingSection({
         priceEur: selectedService.priceEur,
         format: selectedFormat,
         date: selectedDate,
-        time: selectedTime,
+        time: effectiveTime,
         emailSent,
       });
 
       setSelectedTime(null);
+      setCustomTime('');
       setNotes('');
-    } catch (error: unknown) {
-      const msg = error instanceof Error ? error.message : String(error);
-      if (msg.includes('permission-denied') || msg.includes('already-exists')) {
-        setErrorMessage(
-          'Ce créneau n’est plus disponible. Veuillez sélectionner un autre horaire.'
-        );
-      } else {
-        setErrorMessage('Erreur lors de l’enregistrement du rendez-vous. Veuillez réessayer.');
-      }
+    } catch {
+      setErrorMessage('Erreur lors de l’enregistrement du rendez-vous. Veuillez réessayer.');
     } finally {
       setSubmitting(false);
-    }
-  };
-
-  const handleUpdateStatus = async (
-    appt: AppointmentRecord,
-    nextStatus: AppointmentStatus
-  ) => {
-    if (!user) return;
-    setUpdatingId(appt.id);
-    try {
-      const batch = writeBatch(db);
-      const apptRef = doc(db, 'appointments', appt.id);
-      batch.update(apptRef, {
-        status: nextStatus,
-        updatedAt: serverTimestamp(),
-      });
-      if (nextStatus === 'cancelled') {
-        const slotRef = doc(db, 'bookedSlots', appt.slotKey);
-        batch.delete(slotRef);
-      }
-      await batch.commit();
-    } catch (error) {
-      handleFirestoreError(error, OperationType.UPDATE, `appointments/${appt.id}`);
-    } finally {
-      setUpdatingId(null);
     }
   };
 
@@ -449,7 +263,7 @@ export function BookingSection({
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 mb-12">
           <div>
             <p className="text-xs font-medium text-neutral-500 dark:text-neutral-400 mb-3">
-              Prise de rendez-vous sans compte · sandrinevoyance.com
+              Prise de rendez-vous · sandrinevoyance.com
             </p>
             <h2
               className="font-display text-3xl md:text-4xl text-neutral-950 dark:text-white leading-tight"
@@ -460,45 +274,14 @@ export function BookingSection({
           </div>
 
           <div className="flex flex-wrap items-center gap-4 text-xs text-neutral-500 dark:text-neutral-400">
-            {user ? (
-              <>
-                <span>
-                  Espace connecté :{' '}
-                  <strong className="font-medium text-neutral-950 dark:text-white">
-                    {user.displayName || user.email}
-                  </strong>
-                  {isAdmin && (
-                    <span className="text-neutral-950 dark:text-white"> · Agenda Sandrine</span>
-                  )}
-                </span>
-                <button
-                  type="button"
-                  onClick={signOut}
-                  className="underline underline-offset-4 hover:text-black dark:hover:text-white transition-colors whitespace-nowrap"
-                >
-                  Se déconnecter
-                </button>
-              </>
-            ) : (
-              <span className="inline-flex items-center gap-1.5">
-                <Mail className="w-3.5 h-3.5 text-black dark:text-white" />
-                <span>Confirmation immédiate par e-mail</span>
-              </span>
-            )}
+            <span className="inline-flex items-center gap-1.5">
+              <Mail className="w-3.5 h-3.5 text-black dark:text-white" />
+              <span>Confirmation par e-mail</span>
+            </span>
           </div>
         </div>
 
-        {authError && (
-          <div
-            role="alert"
-            className="mb-8 p-4 bg-white dark:bg-neutral-900 border border-red-300 dark:border-red-800 text-sm text-red-700 dark:text-red-400"
-          >
-            {authError}
-          </div>
-        )}
-
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-start">
-          {/* Left Column: Direct Booking Form or Instant Confirmation */}
           <div className="lg:col-span-7 bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 p-6 sm:p-8">
             {confirmedReceipt ? (
               <div className="space-y-6">
@@ -508,7 +291,7 @@ export function BookingSection({
                   </div>
                   <div>
                     <p className="text-xs font-medium text-neutral-500 dark:text-neutral-400 mb-1">
-                      Rendez-vous enregistré
+                      Demande de rendez-vous enregistrée
                     </p>
                     <h3 className="font-display text-3xl text-neutral-950 dark:text-white">
                       Merci {confirmedReceipt.clientName}, votre créneau est réservé.
@@ -520,8 +303,7 @@ export function BookingSection({
                   <div className="py-3 flex justify-between gap-4">
                     <span className="text-neutral-500 dark:text-neutral-400">Consultation</span>
                     <span className="font-medium text-neutral-950 dark:text-white text-right">
-                      {confirmedReceipt.serviceTitle} ({confirmedReceipt.durationMinutes} min ·{' '}
-                      {confirmedReceipt.priceEur} €)
+                      {confirmedReceipt.serviceTitle} ({confirmedReceipt.durationMinutes} min · {confirmedReceipt.priceEur} €)
                     </span>
                   </div>
                   <div className="py-3 flex justify-between gap-4">
@@ -537,7 +319,7 @@ export function BookingSection({
                     </span>
                   </div>
                   <div className="py-3 flex justify-between gap-4">
-                    <span className="text-neutral-500 dark:text-neutral-400">E-mail de confirmation</span>
+                    <span className="text-neutral-500 dark:text-neutral-400">E-mail</span>
                     <span className="text-neutral-950 dark:text-white text-right">
                       {confirmedReceipt.clientEmail}
                     </span>
@@ -547,31 +329,33 @@ export function BookingSection({
                 <div className="p-4 bg-neutral-50 dark:bg-neutral-950 border border-neutral-200 dark:border-neutral-800 text-xs text-neutral-600 dark:text-neutral-300 leading-relaxed">
                   {confirmedReceipt.emailSent ? (
                     <p className="text-neutral-950 dark:text-white">
-                      Un e-mail récapitulatif vient d’être envoyé à{' '}
-                      <strong>{confirmedReceipt.clientEmail}</strong>.
+                      Un e-mail récapitulatif vient d’être envoyé à <strong>{confirmedReceipt.clientEmail}</strong>.
                     </p>
                   ) : (
                     <p>
-                      Votre demande est enregistrée pour{' '}
-                      <strong className="text-neutral-950 dark:text-white">
-                        {confirmedReceipt.clientEmail}
-                      </strong>
-                      . Vous pouvez télécharger l’invitation calendrier ci-dessous
-                      ou contacter Sandrine directement via la messagerie sécurisée.
+                      Votre demande est enregistrée. Pour confirmer rapidement ou assurer votre suivi client, contactez Sandrine sur WhatsApp.
                     </p>
                   )}
                 </div>
 
                 <div className="flex flex-wrap items-center gap-4 pt-2">
+                  <a
+                    href={buildWhatsAppBookingUrl(confirmedReceipt)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-2 px-5 py-2.5 text-xs font-medium bg-black text-white dark:bg-white dark:text-black hover:bg-neutral-800 dark:hover:bg-neutral-200 transition-colors whitespace-nowrap"
+                  >
+                    <MessageCircle className="w-3.5 h-3.5" />
+                    <span>Confirmer sur WhatsApp</span>
+                  </a>
                   <button
                     type="button"
                     onClick={() => downloadIcsFile(confirmedReceipt)}
-                    className="inline-flex items-center gap-2 px-5 py-2.5 text-xs font-medium bg-black text-white dark:bg-white dark:text-black hover:bg-neutral-800 dark:hover:bg-neutral-200 transition-colors whitespace-nowrap"
+                    className="inline-flex items-center gap-2 px-5 py-2.5 text-xs font-medium border border-neutral-300 dark:border-neutral-700 text-neutral-950 dark:text-white hover:border-black dark:hover:border-white transition-colors whitespace-nowrap"
                   >
                     <Download className="w-3.5 h-3.5" />
                     <span>Ajouter à mon agenda (.ics)</span>
                   </button>
-
                   <button
                     type="button"
                     onClick={() => setConfirmedReceipt(null)}
@@ -583,7 +367,6 @@ export function BookingSection({
               </div>
             ) : (
               <form onSubmit={handleConfirmBooking} className="space-y-8">
-                {/* 1. Service */}
                 <div className="space-y-4">
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <label className="text-xs font-medium text-neutral-950 dark:text-white">
@@ -660,12 +443,11 @@ export function BookingSection({
                   </div>
                 </div>
 
-                {/* 2. Format */}
                 <div className="space-y-3">
                   <label className="block text-xs font-medium text-neutral-950 dark:text-white">
                     02. Modalité d’échange
                   </label>
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     {(Object.keys(FORMAT_LABELS) as ConsultationFormat[]).map((fmt) => {
                       const active = selectedFormat === fmt;
                       return (
@@ -691,7 +473,6 @@ export function BookingSection({
                   </div>
                 </div>
 
-                {/* 3. Date & Time Slots */}
                 <div className="space-y-4">
                   <div className="flex items-center justify-between">
                     <label className="text-xs font-medium text-neutral-950 dark:text-white inline-flex items-center gap-1.5">
@@ -703,32 +484,24 @@ export function BookingSection({
                     </span>
                   </div>
 
-                  <div className="grid grid-cols-4 sm:grid-cols-6 gap-2">
-                    {days.map((day) => {
-                      const active = day.iso === selectedDate;
-                      return (
-                        <button
-                          key={day.iso}
-                          type="button"
-                          onClick={() => {
-                            setSelectedDate(day.iso);
-                            setSelectedTime(null);
-                          }}
-                          className={`py-2.5 px-2 border text-center transition-colors duration-150 ${
-                            active
-                              ? 'border-black bg-black text-white dark:border-white dark:bg-white dark:text-black'
-                              : 'border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-950 text-neutral-950 dark:text-white hover:border-neutral-400 dark:hover:border-neutral-500'
-                          }`}
-                        >
-                          <span className="block text-[11px] opacity-75 capitalize">
-                            {day.weekday}
-                          </span>
-                          <span className="block text-sm font-medium tabular-nums mt-0.5">
-                            {day.dayNum} {day.month}
-                          </span>
-                        </button>
-                      );
-                    })}
+                  <div className="max-w-xs">
+                    <label htmlFor="booking-date" className="sr-only">Date souhaitée</label>
+                    <input
+                      id="booking-date"
+                      type="date"
+                      required
+                      min={MIN_BOOKING_DATE}
+                      value={selectedDate}
+                      onChange={(e) => {
+                        setSelectedDate(e.target.value);
+                        setSelectedTime(null);
+                        setCustomTime('');
+                      }}
+                      className="w-full px-3.5 py-2.5 text-sm bg-white dark:bg-neutral-950 text-neutral-950 dark:text-white border border-neutral-300 dark:border-neutral-700 focus:border-black dark:focus:border-white focus:outline-none"
+                    />
+                    <p className="mt-2 text-[11px] text-neutral-500 dark:text-neutral-400">
+                      Choisissez la date de votre choix (à partir du mois de décembre).
+                    </p>
                   </div>
 
                   <div className="pt-2">
@@ -737,303 +510,190 @@ export function BookingSection({
                         <Clock className="w-3.5 h-3.5" />
                         <span>Horaires disponibles (heure de Paris)</span>
                       </span>
-                      {slotsLoading && (
-                        <span className="text-xs text-neutral-500 dark:text-neutral-400">
-                          Vérification...
-                        </span>
-                      )}
                     </div>
 
                     <div className="grid grid-cols-3 sm:grid-cols-6 gap-2.5">
                       {TIME_SLOTS.map((time) => {
-                        const key = buildSlotKey(selectedDate, time);
-                        const taken = Boolean(bookedSlots[key]);
                         const past = isSlotInPast(selectedDate, time);
-                        const disabled = taken || past;
-                        const active = selectedTime === time && !disabled;
+                        const disabled = past;
+                        const active = selectedTime === time && !disabled && !customTime;
 
                         return (
                           <button
                             key={time}
                             type="button"
                             disabled={disabled}
-                            onClick={() => setSelectedTime(time)}
-                            className={`py-2.5 px-3 border text-center tabular-nums transition-colors duration-150 ${
+                            onClick={() => {
+                              setSelectedTime(time);
+                              setCustomTime('');
+                            }}
+                            className={`py-2 text-sm font-medium tabular-nums border transition-colors duration-150 ${
                               disabled
-                                ? 'border-neutral-200 dark:border-neutral-800 bg-neutral-100 dark:bg-neutral-950 text-neutral-400 dark:text-neutral-600 cursor-not-allowed'
+                                ? 'border-neutral-100 dark:border-neutral-900 text-neutral-300 dark:text-neutral-700 bg-neutral-50 dark:bg-neutral-950 cursor-not-allowed'
                                 : active
-                                ? 'border-black bg-black text-white dark:border-white dark:bg-white dark:text-black'
-                                : 'border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-950 text-neutral-950 dark:text-white hover:border-black dark:hover:border-white'
+                                  ? 'border-black bg-black text-white dark:border-white dark:bg-white dark:text-black'
+                                  : 'border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-950 text-neutral-950 dark:text-white hover:border-black dark:hover:border-white'
                             }`}
                           >
-                            <span className="block text-sm font-medium">{time}</span>
-                            <span className="block text-[10px] mt-0.5">
-                              {taken ? 'Réservé' : past ? 'Passé' : 'Libre'}
-                            </span>
+                            {time}
                           </button>
                         );
                       })}
                     </div>
+
+                    <div className="mt-4 max-w-xs">
+                      <label htmlFor="custom-time" className="block text-xs text-neutral-500 dark:text-neutral-400 mb-1.5">
+                        Autre horaire souhaité <span className="text-neutral-400">(optionnel)</span>
+                      </label>
+                      <input
+                        id="custom-time"
+                        type="time"
+                        value={customTime}
+                        onChange={(e) => {
+                          setCustomTime(e.target.value);
+                          if (e.target.value) setSelectedTime(null);
+                        }}
+                        className="w-full px-3.5 py-2.5 text-sm bg-white dark:bg-neutral-950 text-neutral-950 dark:text-white border border-neutral-300 dark:border-neutral-700 focus:border-black dark:focus:border-white focus:outline-none"
+                      />
+                      <p className="mt-2 text-[11px] text-neutral-500 dark:text-neutral-400">
+                        Vous pouvez choisir un créneau proposé ou indiquer votre horaire préféré.
+                      </p>
+                    </div>
                   </div>
                 </div>
 
-                {/* 4. Coordonnées & Intention */}
                 <div className="space-y-4 pt-2 border-t border-neutral-200 dark:border-neutral-800">
-                  <p className="text-xs font-medium text-neutral-950 dark:text-white">
-                    04. Vos coordonnées pour l’e-mail de confirmation
-                  </p>
+                  <label className="block text-xs font-medium text-neutral-950 dark:text-white">
+                    04. Vos coordonnées
+                  </label>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div>
-                      <label
-                        htmlFor="booking-name"
-                        className="block text-xs font-medium text-neutral-950 dark:text-white mb-1.5"
-                      >
-                        Nom et prénom *
+                      <label htmlFor="client-name" className="block text-xs text-neutral-500 dark:text-neutral-400 mb-1.5">
+                        Nom et prénom
                       </label>
                       <input
-                        id="booking-name"
+                        id="client-name"
                         type="text"
                         required
+                        autoComplete="name"
                         maxLength={LIMITS.DISPLAY_NAME_MAX}
                         value={clientName}
                         onChange={(e) => setClientName(e.target.value)}
-                        placeholder="Ex. Camille Laurent"
-                        className="w-full px-3.5 py-2.5 text-sm bg-neutral-50 dark:bg-neutral-950 text-neutral-950 dark:text-white border border-neutral-300 dark:border-neutral-700 focus:border-black dark:focus:border-white focus:outline-none transition-colors"
+                        placeholder="Votre nom complet"
+                        className="w-full px-3.5 py-2.5 text-sm bg-white dark:bg-neutral-950 text-neutral-950 dark:text-white border border-neutral-300 dark:border-neutral-700 focus:border-black dark:focus:border-white focus:outline-none"
                       />
                     </div>
-
                     <div>
-                      <label
-                        htmlFor="booking-email"
-                        className="block text-xs font-medium text-neutral-950 dark:text-white mb-1.5"
-                      >
-                        Adresse e-mail *
+                      <label htmlFor="client-email" className="block text-xs text-neutral-500 dark:text-neutral-400 mb-1.5">
+                        Adresse e-mail
                       </label>
                       <input
-                        id="booking-email"
+                        id="client-email"
                         type="email"
                         required
-                        maxLength={150}
+                        autoComplete="email"
                         value={clientEmail}
                         onChange={(e) => setClientEmail(e.target.value)}
-                        placeholder="camille@exemple.fr"
-                        className="w-full px-3.5 py-2.5 text-sm bg-neutral-50 dark:bg-neutral-950 text-neutral-950 dark:text-white border border-neutral-300 dark:border-neutral-700 focus:border-black dark:focus:border-white focus:outline-none transition-colors"
+                        placeholder="vous@exemple.fr"
+                        className="w-full px-3.5 py-2.5 text-sm bg-white dark:bg-neutral-950 text-neutral-950 dark:text-white border border-neutral-300 dark:border-neutral-700 focus:border-black dark:focus:border-white focus:outline-none"
                       />
                     </div>
                   </div>
 
-                  <div>
-                    <label
-                      htmlFor="booking-phone"
-                      className="block text-xs font-medium text-neutral-950 dark:text-white mb-1.5"
-                    >
-                      Téléphone (facultatif)
-                    </label>
-                    <input
-                      id="booking-phone"
-                      type="tel"
-                      maxLength={LIMITS.PHONE_MAX}
-                      value={clientPhone}
-                      onChange={(e) => setClientPhone(e.target.value)}
-                      placeholder="Ex. 06 12 34 56 78"
-                      className="w-full px-3.5 py-2.5 text-sm bg-neutral-50 dark:bg-neutral-950 text-neutral-950 dark:text-white border border-neutral-300 dark:border-neutral-700 focus:border-black dark:focus:border-white focus:outline-none transition-colors"
-                    />
-                  </div>
-
-                  <div>
-                    <div className="flex items-center justify-between mb-1.5">
-                      <label
-                        htmlFor="booking-notes"
-                        className="block text-xs font-medium text-neutral-950 dark:text-white"
-                      >
-                        Votre question ou intention (facultatif)
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                      <label htmlFor="client-phone" className="block text-xs text-neutral-500 dark:text-neutral-400 mb-1.5">
+                        Téléphone <span className="text-neutral-400">(optionnel)</span>
                       </label>
-                      <span className="text-[11px] text-neutral-500 dark:text-neutral-400 tabular-nums">
-                        {notes.length}/{LIMITS.NOTES_MAX}
-                      </span>
+                      <input
+                        id="client-phone"
+                        type="tel"
+                        autoComplete="tel"
+                        maxLength={LIMITS.PHONE_MAX}
+                        value={clientPhone}
+                        onChange={(e) => setClientPhone(e.target.value)}
+                        placeholder="+33 6 00 00 00 00"
+                        className="w-full px-3.5 py-2.5 text-sm bg-white dark:bg-neutral-950 text-neutral-950 dark:text-white border border-neutral-300 dark:border-neutral-700 focus:border-black dark:focus:border-white focus:outline-none"
+                      />
                     </div>
-                    <textarea
-                      id="booking-notes"
-                      rows={3}
-                      maxLength={LIMITS.NOTES_MAX}
-                      value={notes}
-                      onChange={(e) => setNotes(e.target.value)}
-                      placeholder="Précisez brièvement votre situation ou vos attentes..."
-                      className="w-full px-3.5 py-2.5 text-sm bg-neutral-50 dark:bg-neutral-950 text-neutral-950 dark:text-white border border-neutral-300 dark:border-neutral-700 focus:border-black dark:focus:border-white focus:outline-none transition-colors resize-none"
-                    />
+                    <div>
+                      <label htmlFor="client-notes" className="block text-xs text-neutral-500 dark:text-neutral-400 mb-1.5">
+                        Intention / question <span className="text-neutral-400">(optionnel)</span>
+                      </label>
+                      <input
+                        id="client-notes"
+                        type="text"
+                        maxLength={LIMITS.NOTES_MAX}
+                        value={notes}
+                        onChange={(e) => setNotes(e.target.value)}
+                        placeholder="Quelques mots sur votre demande..."
+                        className="w-full px-3.5 py-2.5 text-sm bg-white dark:bg-neutral-950 text-neutral-950 dark:text-white border border-neutral-300 dark:border-neutral-700 focus:border-black dark:focus:border-white focus:outline-none"
+                      />
+                    </div>
                   </div>
                 </div>
 
                 {errorMessage && (
                   <div
                     role="alert"
-                    className="p-4 border bg-neutral-50 dark:bg-neutral-950 border-red-300 dark:border-red-800 text-sm text-red-700 dark:text-red-400 flex items-start gap-2.5"
+                    className="p-3 bg-white dark:bg-neutral-950 border border-red-300 dark:border-red-800 text-xs text-red-700 dark:text-red-400"
                   >
-                    <X className="w-4 h-4 shrink-0 mt-0.5" />
-                    <span>{errorMessage}</span>
+                    {errorMessage}
                   </div>
                 )}
 
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pt-2">
-                  <div className="text-xs text-neutral-500 dark:text-neutral-400 tabular-nums">
-                    {selectedTime ? (
-                      <span>
-                        Sélection :{' '}
-                        <strong className="text-neutral-950 dark:text-white">
-                          {selectedService.title}
-                        </strong>{' '}
-                        · {selectedDate} à {selectedTime} ({selectedService.priceEur} €)
-                      </span>
-                    ) : (
-                      <span>Sélectionnez un créneau horaire pour envoyer.</span>
-                    )}
-                  </div>
-
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pt-4 border-t border-neutral-200 dark:border-neutral-800">
+                  <p className="text-xs text-neutral-500 dark:text-neutral-400 leading-relaxed max-w-sm">
+                    Aucun paiement en ligne. La confirmation est envoyée par e-mail.
+                  </p>
                   <button
                     type="submit"
                     disabled={submitting}
-                    className="px-6 py-3 text-sm font-medium bg-black text-white dark:bg-white dark:text-black hover:bg-neutral-800 dark:hover:bg-neutral-200 disabled:opacity-50 transition-colors whitespace-nowrap shrink-0"
+                    className="inline-flex items-center justify-center px-7 py-3 text-sm font-medium bg-black text-white dark:bg-white dark:text-black hover:bg-neutral-800 dark:hover:bg-neutral-200 disabled:opacity-60 transition-colors duration-150 whitespace-nowrap shrink-0"
                   >
-                    {submitting
-                      ? 'Envoi en cours...'
-                      : 'Envoyer et confirmer le rendez-vous'}
+                    {submitting ? 'Confirmation en cours...' : 'Confirmer le rendez-vous'}
                   </button>
                 </div>
               </form>
             )}
           </div>
 
-          {/* Right Column: Client / Sandrine Appointments */}
-          <div className="lg:col-span-5 bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 p-6 sm:p-8">
-            <div className="flex items-baseline justify-between gap-4 pb-4 border-b border-neutral-200 dark:border-neutral-800 mb-6">
-              <div>
-                <h3 className="font-display text-2xl text-neutral-950 dark:text-white">
-                  {isAdmin ? 'Agenda Sandrine' : 'Suivi client'}
-                </h3>
-                <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-1">
-                  {isAdmin
-                    ? 'Toutes les réservations reçues sur sandrinevoyance.com'
-                    : 'Accédez à vos séances passées ou annulables'}
-                </p>
-              </div>
-              {user && (
-                <span className="text-xs text-neutral-500 dark:text-neutral-400 tabular-nums whitespace-nowrap">
-                  {appointments.length} séance{appointments.length > 1 ? 's' : ''}
-                </span>
-              )}
+          <div className="lg:col-span-5 space-y-6">
+            <div className="bg-neutral-100 dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 p-6 sm:p-8">
+              <p className="text-xs font-medium text-neutral-500 dark:text-neutral-400 mb-3">
+                Suivi client
+              </p>
+              <h3 className="font-display text-2xl text-neutral-950 dark:text-white mb-3">
+                Une question avant ou après la séance ?
+              </h3>
+              <p className="text-sm text-neutral-600 dark:text-neutral-300 leading-relaxed mb-5">
+                Pour votre suivi client, contactez Sandrine directement sur WhatsApp.
+                C’est le canal le plus simple pour échanger rapidement.
+              </p>
+              <a
+                href={WHATSAPP_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-2 text-sm font-medium text-neutral-950 dark:text-white underline underline-offset-4 decoration-neutral-400 dark:decoration-neutral-600 hover:decoration-black dark:hover:decoration-white transition-colors"
+              >
+                <MessageCircle className="w-4 h-4" />
+                <span>Écrire sur WhatsApp (+33 7 88 22 30 77)</span>
+              </a>
             </div>
 
-            {!user ? (
-              <div className="py-8 space-y-4">
-                <p className="text-sm text-neutral-600 dark:text-neutral-300 leading-relaxed">
-                  La prise de rendez-vous ci-contre est immédiate et sans
-                  inscription. Si vous souhaitez consulter votre historique ou
-                  modifier un créneau depuis votre compte, connectez-vous :
-                </p>
-                <button
-                  type="button"
-                  disabled={signingIn}
-                  onClick={() => void signInWithGoogle()}
-                  className="inline-flex items-center gap-2 px-5 py-2.5 text-xs font-medium border border-neutral-300 dark:border-neutral-700 text-neutral-950 dark:text-white hover:border-black dark:hover:border-white transition-colors whitespace-nowrap"
-                >
-                  <Lock className="w-3.5 h-3.5" />
-                  <span>
-                    {signingIn
-                      ? 'Connexion en cours...'
-                      : 'Espace client & Praticienne'}
-                  </span>
-                </button>
-              </div>
-            ) : apptsLoading ? (
-              <p className="py-8 text-sm text-neutral-500 dark:text-neutral-400">
-                Chargement des rendez-vous...
+            <div className="border border-neutral-200 dark:border-neutral-800 p-6 sm:p-8 bg-white dark:bg-neutral-950">
+              <p className="text-xs font-medium text-neutral-500 dark:text-neutral-400 mb-3">
+                Informations pratiques
               </p>
-            ) : appointments.length === 0 ? (
-              <p className="py-8 text-sm text-neutral-500 dark:text-neutral-400 leading-relaxed">
-                Aucun rendez-vous associé à ce compte pour le moment.
-              </p>
-            ) : (
-              <div className="divide-y divide-neutral-200 dark:divide-neutral-800 max-h-[540px] overflow-y-auto pr-1">
-                {appointments.map((appt) => {
-                  const statusMeta = STATUS_META[appt.status];
-                  return (
-                    <div key={appt.id} className="py-4 first:pt-0 last:pb-0">
-                      <div className="flex items-baseline justify-between gap-2 mb-1">
-                        <p className="text-sm font-medium text-neutral-950 dark:text-white">
-                          {appt.serviceTitle}
-                        </p>
-                        <span
-                          className={`text-xs font-medium whitespace-nowrap ${statusMeta.style}`}
-                        >
-                          {statusMeta.label}
-                        </span>
-                      </div>
-
-                      <p className="text-xs text-neutral-500 dark:text-neutral-400 tabular-nums mb-1">
-                        {formatFrenchDate(appt.date)} · {appt.time} ·{' '}
-                        {FORMAT_LABELS[appt.format]?.label || appt.format} ·{' '}
-                        {appt.priceEur} €
-                      </p>
-
-                      {isAdmin && (
-                        <p className="text-xs text-neutral-950 dark:text-neutral-200 mb-1">
-                          Client : {appt.clientName} ({appt.clientEmail}
-                          {appt.clientPhone ? ` · ${appt.clientPhone}` : ''})
-                        </p>
-                      )}
-
-                      {appt.notes && (
-                        <p className="text-xs text-neutral-600 dark:text-neutral-300 bg-neutral-50 dark:bg-neutral-950 p-2.5 mt-2 border border-neutral-200 dark:border-neutral-800">
-                          {appt.notes}
-                        </p>
-                      )}
-
-                      <div className="flex flex-wrap items-center gap-4 mt-3">
-                        <button
-                          type="button"
-                          onClick={() =>
-                            onOpenMessagingWithSubject(
-                              `Séance du ${appt.date} à ${appt.time}`
-                            )
-                          }
-                          className="inline-flex items-center gap-1.5 text-xs font-medium text-neutral-950 dark:text-white hover:underline underline-offset-4 transition-colors whitespace-nowrap"
-                        >
-                          <MessageSquare className="w-3.5 h-3.5" />
-                          <span>
-                            {isAdmin ? 'Voir la messagerie' : 'Écrire à Sandrine'}
-                          </span>
-                        </button>
-
-                        {appt.status === 'confirmed' && (
-                          <button
-                            type="button"
-                            disabled={updatingId === appt.id}
-                            onClick={() => void handleUpdateStatus(appt, 'cancelled')}
-                            className="text-xs text-red-700 dark:text-red-400 hover:underline underline-offset-4 disabled:opacity-50 whitespace-nowrap"
-                          >
-                            {updatingId === appt.id
-                              ? 'Mise à jour...'
-                              : 'Annuler le créneau'}
-                          </button>
-                        )}
-
-                        {isAdmin && appt.status === 'confirmed' && (
-                          <button
-                            type="button"
-                            disabled={updatingId === appt.id}
-                            onClick={() => void handleUpdateStatus(appt, 'completed')}
-                            className="text-xs text-neutral-950 dark:text-white hover:underline underline-offset-4 disabled:opacity-50 whitespace-nowrap"
-                          >
-                            Marquer terminé
-                          </button>
-                        )}
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
+              <ul className="space-y-3 text-sm text-neutral-700 dark:text-neutral-300">
+                <li><span className="text-neutral-950 dark:text-white font-medium">Modalité :</span> échange par WhatsApp ou par e-mail, selon votre choix.</li>
+                <li><span className="text-neutral-950 dark:text-white font-medium">Date :</span> vous pouvez choisir n’importe quelle date à partir du mois de décembre.</li>
+                <li><span className="text-neutral-950 dark:text-white font-medium">Disponibilités :</span> créneaux proposés de 09:30 à 18:30 (heure de Paris), sous confirmation.</li>
+                <li><span className="text-neutral-950 dark:text-white font-medium">Délai de réponse :</span> sous 24 heures ouvrées.</li>
+                <li><span className="text-neutral-950 dark:text-white font-medium">Confidentialité :</span> vos échanges restent strictement privés.</li>
+              </ul>
+            </div>
           </div>
         </div>
       </div>

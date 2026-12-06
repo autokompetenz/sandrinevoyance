@@ -1,13 +1,17 @@
 import { useEffect, useState } from 'react';
-import { AuthProvider } from './contexts/AuthContext';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { Header } from './components/Header';
 import { HeroSection } from './components/HeroSection';
 import { ConsultationsSection } from './components/ConsultationsSection';
+import { HowItWorksSection } from './components/HowItWorksSection';
 import { ApproachSection } from './components/ApproachSection';
 import { BookingSection } from './components/BookingSection';
+import { GiftCardSection } from './components/GiftCardSection';
 import { MessagingSection } from './components/MessagingSection';
+import { FAQSection } from './components/FAQSection';
+import { LegalSection } from './components/LegalSection';
 import { Footer } from './components/Footer';
+import { WhatsAppFloatingButton } from './components/WhatsAppFloatingButton';
 import { ServiceId } from './types/voyance';
 
 function scrollToSection(id: string) {
@@ -27,7 +31,6 @@ function SandrineVoyanceApp() {
   const [theme, setTheme] = useState<'light' | 'dark'>(getInitialTheme);
   const [selectedServiceId, setSelectedServiceId] =
     useState<ServiceId>('consultation-15');
-  const [draftMessageSubject, setDraftMessageSubject] = useState('');
 
   useEffect(() => {
     document.documentElement.classList.toggle('dark', theme === 'dark');
@@ -39,11 +42,6 @@ function SandrineVoyanceApp() {
     scrollToSection('rendez-vous');
   };
 
-  const handleOpenMessagingWithSubject = (subject: string) => {
-    setDraftMessageSubject(subject);
-    scrollToSection('messagerie');
-  };
-
   return (
     <div className="min-h-screen flex flex-col bg-white dark:bg-neutral-950 text-neutral-950 dark:text-neutral-50 transition-colors">
       <Header onBookClick={() => scrollToSection('rendez-vous')} />
@@ -53,7 +51,6 @@ function SandrineVoyanceApp() {
           theme={theme}
           onThemeChange={setTheme}
           onBookClick={() => scrollToSection('rendez-vous')}
-          onMessageClick={() => scrollToSection('messagerie')}
         />
 
         <ConsultationsSection
@@ -61,21 +58,26 @@ function SandrineVoyanceApp() {
           onSelectService={handleSelectServiceFromCatalog}
         />
 
+        <HowItWorksSection />
+
         <ApproachSection />
 
         <BookingSection
           selectedServiceId={selectedServiceId}
           onSelectServiceId={setSelectedServiceId}
-          onOpenMessagingWithSubject={handleOpenMessagingWithSubject}
         />
 
-        <MessagingSection
-          draftSubject={draftMessageSubject}
-          onClearDraftSubject={() => setDraftMessageSubject('')}
-        />
+        <GiftCardSection />
+
+        <MessagingSection />
+
+        <FAQSection />
+
+        <LegalSection />
       </main>
 
       <Footer theme={theme} onThemeChange={setTheme} />
+      <WhatsAppFloatingButton />
     </div>
   );
 }
@@ -83,9 +85,7 @@ function SandrineVoyanceApp() {
 export default function App() {
   return (
     <ErrorBoundary>
-      <AuthProvider>
-        <SandrineVoyanceApp />
-      </AuthProvider>
+      <SandrineVoyanceApp />
     </ErrorBoundary>
   );
 }

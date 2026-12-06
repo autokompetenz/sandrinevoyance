@@ -5,12 +5,15 @@ interface HeaderProps {
   onBookClick: () => void;
 }
 
+const WHATSAPP_URL = 'https://wa.me/33788223077';
+
 const NAV_LINKS = [
   { href: '#consultations', label: 'Consultations' },
-  { href: '#approche', label: 'Approche' },
+  { href: '#approche', label: 'À propos' },
   { href: '#rendez-vous', label: 'Rendez-vous' },
-  { href: '#messagerie', label: 'Messagerie' },
-];
+  { href: '#faq', label: 'FAQ' },
+  { href: WHATSAPP_URL, label: 'Suivi client', external: true },
+] as const;
 
 export function Header({ onBookClick }: HeaderProps) {
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -29,15 +32,21 @@ export function Header({ onBookClick }: HeaderProps) {
           aria-label="Navigation principale"
           className="hidden md:flex items-center gap-7 text-sm font-medium text-neutral-600 dark:text-neutral-300"
         >
-          {NAV_LINKS.map((link) => (
-            <a
-              key={link.href}
-              href={link.href}
-              className="hover:text-black dark:hover:text-white transition-colors duration-150 whitespace-nowrap shrink-0 underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-neutral-950 dark:focus-visible:outline-white"
-            >
-              {link.label}
-            </a>
-          ))}
+          {NAV_LINKS.map((link) => {
+            const external = 'external' in link && link.external;
+            return (
+              <a
+                key={link.href}
+                href={link.href}
+                {...(external
+                  ? { target: '_blank', rel: 'noopener noreferrer' }
+                  : {})}
+                className="hover:text-black dark:hover:text-white transition-colors duration-150 whitespace-nowrap shrink-0 underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-neutral-950 dark:focus-visible:outline-white"
+              >
+                {link.label}
+              </a>
+            );
+          })}
         </nav>
 
         <div className="flex items-center gap-3 shrink-0">
@@ -64,16 +73,22 @@ export function Header({ onBookClick }: HeaderProps) {
       {mobileOpen && (
         <div className="md:hidden border-t border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-950 px-6 py-4 space-y-3">
           <nav className="flex flex-col space-y-2.5 text-sm font-medium text-neutral-950 dark:text-white">
-            {NAV_LINKS.map((link) => (
-              <a
-                key={link.href}
-                href={link.href}
-                onClick={() => setMobileOpen(false)}
-                className="py-1.5 hover:text-neutral-500 dark:hover:text-neutral-300 transition-colors whitespace-nowrap"
-              >
-                {link.label}
-              </a>
-            ))}
+            {NAV_LINKS.map((link) => {
+              const external = 'external' in link && link.external;
+              return (
+                <a
+                  key={link.href}
+                  href={link.href}
+                  {...(external
+                    ? { target: '_blank', rel: 'noopener noreferrer' }
+                    : {})}
+                  onClick={() => setMobileOpen(false)}
+                  className="py-1.5 hover:text-neutral-500 dark:hover:text-neutral-300 transition-colors whitespace-nowrap"
+                >
+                  {link.label}
+                </a>
+              );
+            })}
           </nav>
           <button
             type="button"

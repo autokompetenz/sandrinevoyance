@@ -42,9 +42,17 @@ function OfferingRow({
         </div>
       </div>
 
-      <p className="text-sm text-neutral-600 dark:text-neutral-400 leading-relaxed mb-3.5">
+      <p className="text-sm text-neutral-600 dark:text-neutral-400 leading-relaxed mb-3">
         {item.summary}
       </p>
+      <div className="space-y-1.5 mb-3.5">
+        <p className="text-xs text-neutral-500 dark:text-neutral-400 leading-relaxed">
+          <span className="font-medium text-neutral-700 dark:text-neutral-300">Pour qui :</span> {item.forWho}
+        </p>
+        <p className="text-xs text-neutral-500 dark:text-neutral-400 leading-relaxed">
+          <span className="font-medium text-neutral-700 dark:text-neutral-300">Ce que vous recevez :</span> {item.receive}
+        </p>
+      </div>
 
       <button
         type="button"

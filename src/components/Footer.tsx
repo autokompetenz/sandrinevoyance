@@ -13,7 +13,7 @@ export function Footer({ theme, onThemeChange }: FooterProps) {
               Sandrine Voyance
             </p>
             <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-1">
-              sandrinevoyance.com · contact@sandrinevoyance.com · Paris 6e &amp; Visioconférence
+              sandrinevoyance.com · contact@sandrinevoyance.com · WhatsApp &amp; E-mail
             </p>
           </div>
 
@@ -31,7 +31,7 @@ export function Footer({ theme, onThemeChange }: FooterProps) {
               href="#approche"
               className="hover:text-black dark:hover:text-white transition-colors whitespace-nowrap"
             >
-              Approche
+              À propos
             </a>
             <a
               href="#rendez-vous"
@@ -40,10 +40,24 @@ export function Footer({ theme, onThemeChange }: FooterProps) {
               Rendez-vous
             </a>
             <a
-              href="#messagerie"
+              href="#faq"
               className="hover:text-black dark:hover:text-white transition-colors whitespace-nowrap"
             >
-              Messagerie sécurisée
+              FAQ
+            </a>
+            <a
+              href="#informations-legales"
+              className="hover:text-black dark:hover:text-white transition-colors whitespace-nowrap"
+            >
+              Infos légales
+            </a>
+            <a
+              href="https://wa.me/33788223077"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="hover:text-black dark:hover:text-white transition-colors whitespace-nowrap"
+            >
+              Suivi client (WhatsApp)
             </a>
             <button
               type="button"
@@ -56,9 +70,14 @@ export function Footer({ theme, onThemeChange }: FooterProps) {
         </div>
 
         <div className="pt-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 text-xs text-neutral-500 dark:text-neutral-400">
-          <p>
-            © {new Date().getFullYear()} Sandrine Voyance (sandrinevoyance.com). Tous droits réservés.
-          </p>
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+            <p>
+              © {new Date().getFullYear()} Sandrine Voyance (sandrinevoyance.com). Tous droits réservés.
+            </p>
+            <a href="#mentions-legales" className="hover:text-black dark:hover:text-white transition-colors underline underline-offset-4">Mentions légales</a>
+            <a href="#confidentialite" className="hover:text-black dark:hover:text-white transition-colors underline underline-offset-4">Confidentialité</a>
+            <a href="#cgv" className="hover:text-black dark:hover:text-white transition-colors underline underline-offset-4">CGV</a>
+          </div>
           <p>
             Consultations réservées aux personnes majeures. La voyance ne se substitue pas à un avis médical ou juridique.
           </p>

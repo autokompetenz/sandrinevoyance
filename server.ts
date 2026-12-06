@@ -15,9 +15,8 @@ const DATE_REGEX = /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/;
 const TIME_REGEX = /^[0-9]{2}:[0-9]{2}$/;
 
 const FORMAT_TEXT: Record<string, string> = {
-  visioconference: 'Visioconférence (lien privé transmis avant séance)',
-  telephone: 'Téléphone (appel direct à l’heure convenue)',
-  cabinet: 'Cabinet Paris 6e · Saint-Germain',
+  whatsapp: 'WhatsApp (échange direct sur WhatsApp)',
+  mail: 'E-mail (échange et suivi par e-mail)',
 };
 
 function escapeHtml(value: string): string {
@@ -53,7 +52,7 @@ interface ConfirmationPayload {
   serviceTitle: string;
   durationMinutes: number;
   priceEur: number;
-  format: 'visioconference' | 'telephone' | 'cabinet';
+  format: 'whatsapp' | 'mail';
   date: string;
   time: string;
   notes?: string;
@@ -87,7 +86,7 @@ function buildConfirmationEmail(payload: ConfirmationPayload) {
     payload.clientPhone ? `Téléphone : ${payload.clientPhone}` : null,
     payload.notes ? `Votre note : ${payload.notes}` : null,
     '',
-    'Pour toute précision préalable, vous pouvez répondre à ce message ou écrire via la messagerie sécurisée sur sandrinevoyance.com.',
+    'Pour toute précision préalable ou pour votre suivi client, vous pouvez répondre à ce message ou contacter Sandrine sur WhatsApp : +33 7 88 22 30 77 (https://wa.me/33788223077).',
     '',
     'Bien cordialement,',
     'Sandrine — sandrinevoyance.com',
@@ -141,7 +140,7 @@ function buildConfirmationEmail(payload: ConfirmationPayload) {
           : ''
       }
       <p style="margin:0;font-size:13px;line-height:1.6;color:#525252;">
-        Pour échanger en toute confidentialité avant votre séance, utilisez la messagerie sécurisée sur <a href="https://sandrinevoyance.com" style="color:#0A0A0A;font-weight:600;">sandrinevoyance.com</a>.
+        Pour toute précision préalable ou pour votre suivi client, contactez Sandrine sur <a href="https://wa.me/33788223077" style="color:#0A0A0A;font-weight:600;">WhatsApp (+33 7 88 22 30 77)</a>.
       </p>
     </div>
   </div>`;
@@ -174,9 +173,7 @@ async function startServer() {
     const date = typeof body.date === 'string' ? body.date.trim() : '';
     const time = typeof body.time === 'string' ? body.time.trim() : '';
     const format =
-      body.format === 'visioconference' ||
-      body.format === 'telephone' ||
-      body.format === 'cabinet'
+      body.format === 'whatsapp' || body.format === 'mail'
         ? body.format
         : null;
     const durationMinutes = Number(body.durationMinutes);
@@ -303,6 +300,112 @@ async function startServer() {
         sent: false,
         reason: 'EMAIL_SEND_FAILED',
       });
+    }
+  });
+
+  app.post('/api/send-contact-message', async (req, res) => {
+    const body = req.body as
+      | { name?: string; contact?: string; message?: string }
+      | undefined;
+
+    if (!body || typeof body !== 'object') {
+      return res.status(400).json({ error: 'Requête invalide.' });
+    }
+
+    const name = typeof body.name === 'string' ? body.name.trim().slice(0, 100) : '';
+    const contact = typeof body.contact === 'string' ? body.contact.trim().slice(0, 150) : '';
+    const message = typeof body.message === 'string' ? body.message.trim().slice(0, 2000) : '';
+
+    if (!name || !contact || !message) {
+      return res.status(400).json({ error: 'Champs requis manquants.' });
+    }
+
+    const isEmailContact = EMAIL_REGEX.test(contact);
+    const safeName = escapeHtml(name);
+    const safeContact = escapeHtml(contact);
+    const safeMessage = escapeHtml(message).replace(/\n/g, '<br />');
+    const subject = sanitizeHeaderValue(`Demande rapide — ${name} | Sandrine Voyance`);
+    const text = [
+      'Nouvelle demande rapide depuis sandrinevoyance.com',
+      '',
+      `Nom : ${name}`,
+      `Contact : ${contact}`,
+      '',
+      'Message :',
+      message,
+    ].join('\n');
+    const html = `
+      <div style="background:#F5F5F5;padding:32px 16px;font-family:'Plus Jakarta Sans',Arial,sans-serif;color:#0A0A0A;">
+        <div style="max-width:560px;margin:0 auto;background:#FFFFFF;border:1px solid #E5E5E5;padding:32px;">
+          <p style="margin:0 0 8px 0;font-size:12px;color:#525252;letter-spacing:0.06em;">SANDRINE VOYANCE · DEMANDE RAPIDE</p>
+          <h1 style="margin:0 0 16px 0;font-family:Georgia,serif;font-size:28px;font-weight:400;color:#0A0A0A;">Nouvelle demande rapide</h1>
+          <p style="margin:0 0 10px 0;font-size:14px;"><strong>Nom :</strong> ${safeName}</p>
+          <p style="margin:0 0 18px 0;font-size:14px;"><strong>Contact :</strong> ${safeContact}</p>
+          <div style="background:#FAFAFA;border:1px solid #E5E5E5;padding:14px;font-size:14px;line-height:1.6;color:#525252;">
+            <strong style="display:block;color:#0A0A0A;margin-bottom:6px;">Message</strong>
+            ${safeMessage}
+          </div>
+        </div>
+      </div>`;
+
+    const fromAddress =
+      process.env.SMTP_FROM || 'Sandrine Voyance <contact@sandrinevoyance.com>';
+    const smtpHost = process.env.SMTP_HOST || 'smtp.hostinger.com';
+    const smtpPort = Number(process.env.SMTP_PORT || '465');
+    const smtpUser = process.env.SMTP_USER || 'contact@sandrinevoyance.com';
+    const smtpPass = process.env.SMTP_PASS || '';
+    const notifyTo =
+      (process.env.SMTP_NOTIFY_TO ?? 'contact@sandrinevoyance.com').trim();
+
+    try {
+      if (process.env.RESEND_API_KEY) {
+        const resendRes = await fetch('https://api.resend.com/emails', {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${process.env.RESEND_API_KEY}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            from: fromAddress,
+            to: [notifyTo || 'contact@sandrinevoyance.com'],
+            reply_to: isEmailContact ? contact : 'contact@sandrinevoyance.com',
+            subject,
+            text,
+            html,
+          }),
+        });
+        if (!resendRes.ok) {
+          const errBody = await resendRes.text();
+          console.error('Resend API error:', errBody);
+          return res.status(502).json({ sent: false, reason: 'EMAIL_SEND_FAILED' });
+        }
+        return res.json({ sent: true, provider: 'resend' });
+      }
+
+      if (smtpPass) {
+        const transporter = nodemailer.createTransport({
+          host: smtpHost,
+          port: smtpPort,
+          secure: smtpPort === 465,
+          auth: { user: smtpUser, pass: smtpPass },
+        });
+
+        await transporter.sendMail({
+          from: fromAddress,
+          to: notifyTo || 'contact@sandrinevoyance.com',
+          replyTo: isEmailContact ? contact : 'contact@sandrinevoyance.com',
+          subject,
+          text,
+          html,
+        });
+
+        return res.json({ sent: true, provider: 'smtp' });
+      }
+
+      return res.json({ sent: false, reason: 'EMAIL_PROVIDER_NOT_CONFIGURED' });
+    } catch (error) {
+      console.error('Erreur lors de l’envoi du message rapide:', error);
+      return res.status(500).json({ sent: false, reason: 'EMAIL_SEND_FAILED' });
     }
   });
 

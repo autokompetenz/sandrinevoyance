@@ -5,21 +5,21 @@ interface HeroSectionProps {
   theme: 'light' | 'dark';
   onThemeChange: (nextTheme: 'light' | 'dark') => void;
   onBookClick: () => void;
-  onMessageClick: () => void;
 }
+
+const WHATSAPP_URL = 'https://wa.me/33788223077';
 
 const STUDIO_FACTS = [
   { value: '15 ans', label: 'De pratique intuitive à Paris' },
   { value: '15 à 30 min', label: 'Consultations ciblées dès 50 €' },
   { value: '100 %', label: 'Échanges privés et confidentiels' },
-  { value: 'En ligne & Cabinet', label: 'Visioconférence, téléphone ou Paris 6e' },
+  { value: 'WhatsApp & E-mail', label: 'Modalité d’échange au choix' },
 ];
 
 export function HeroSection({
   theme,
   onThemeChange,
   onBookClick,
-  onMessageClick,
 }: HeroSectionProps) {
   const [imageFailed, setImageFailed] = useState(false);
 
@@ -33,7 +33,7 @@ export function HeroSection({
           <div className="lg:col-span-7 flex flex-col justify-between py-2">
             <div>
               <p className="text-xs font-medium text-neutral-500 dark:text-neutral-400 mb-5">
-                Voyance intuitive &amp; Tarologie · Paris &amp; Visioconférence
+                Voyance intuitive &amp; Tarologie · Paris &amp; À distance
               </p>
 
               <h1
@@ -49,8 +49,8 @@ export function HeroSection({
               <p className="text-base text-neutral-600 dark:text-neutral-300 leading-relaxed max-w-xl mb-9">
                 Sandrine vous accompagne sur sandrinevoyance.com à travers des
                 consultations individuelles sobres, précises et sans complaisance.
-                Réservez votre créneau en ligne ou échangez directement via la
-                messagerie privée.
+                Réservez votre créneau en ligne ou contactez-la directement sur
+                WhatsApp pour votre suivi client.
               </p>
 
               <div className="flex flex-wrap items-center gap-6">
@@ -63,13 +63,14 @@ export function HeroSection({
                   <ArrowRight className="w-4 h-4" />
                 </button>
 
-                <button
-                  type="button"
-                  onClick={onMessageClick}
+                <a
+                  href={WHATSAPP_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
                   className="text-sm font-medium text-neutral-950 dark:text-white hover:text-neutral-600 dark:hover:text-neutral-300 underline underline-offset-4 decoration-neutral-400 dark:decoration-neutral-600 transition-colors duration-150 whitespace-nowrap shrink-0"
                 >
-                  Ouvrir la messagerie sécurisée
-                </button>
+                  Contacter sur WhatsApp
+                </a>
               </div>
             </div>
 
